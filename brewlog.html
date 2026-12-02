@@ -112,6 +112,8 @@
   .score{background:var(--bg);border:1px solid var(--line);border-radius:11px;padding:.6rem;text-align:center}
   .score .s{font-family:var(--serif);font-size:1.5rem;font-weight:600}
   .score .l{font-size:.62rem;text-transform:uppercase;letter-spacing:.08em;color:var(--ink-soft)}
+  .score .why{font-size:.68rem;line-height:1.3;color:var(--ink-soft);margin-top:.35rem;text-align:left}
+  .note .why{font-size:.74rem;line-height:1.35;color:var(--ink-soft);margin-top:.25rem}
   .score.low{border-color:rgba(168,57,43,.45);background:rgba(168,57,43,.06)}
   @media(max-width:700px){.score-row{grid-template-columns:repeat(3,1fr)}}
   .advice{background:rgba(207,152,43,.10);border:1px solid rgba(207,152,43,.35);border-radius:11px;padding:.7rem .85rem;font-size:.85rem;margin-top:.8rem}
@@ -538,6 +540,27 @@ function autoScores(d,b){
     const f0=(r.process&&r.process.ferm||[]).find(x=>x.a==='ens');const tf=num(b.m.tFerm);if(f0&&tf!=null&&num(f0.t)!=null&&Math.abs(tf-num(f0.t))>1)s.cool=Math.max(1,s.cool-1);}
   return s;
 }
+/* explication de la note automatique de chaque étape (mêmes règles qu'autoScores) */
+function autoWhy(d,b){
+  const c=calc(d,b),r=d.recipe,w={},F=(v,dg)=>(+v).toFixed(dg).replace('.',',');
+  const lotKeys=ingredientRows(d,b).map(x=>x.k),filled=lotKeys.filter(k=>((b.lots||{})[k]||'').trim()).length;
+  w.grain=lotKeys.length?`${filled}/${lotKeys.length} n° de lot saisis — 5 si tous, 3 si au moins la moitié, sinon 2`:'Aucun ingrédient';
+  const P=r.process&&r.process.mash||[];const dv=P.map((p,i)=>{const t=num(b.mash[i]&&b.mash[i].tReel);return t==null||num(p.t)==null?null:{i,e:t-num(p.t),p};}).filter(Boolean);
+  if(dv.length){const m=dv.reduce((a,x)=>Math.abs(x.e)>Math.abs(a.e)?x:a);const ph=num(b.m.ph);
+    w.mash=`Plus grand écart de palier : ${m.e>=0?'+':''}${F(m.e,1)} °C (palier ${m.i+1}, cible ${m.p.t} °C) — 5 si ≤ 0,5, 4 si ≤ 1, 3 si ≤ 2, sinon 2`+(ph!=null?(ph<5.1||ph>5.7?` · pH ${F(ph,2)} hors 5,1–5,7 : −1`:` · pH ${F(ph,2)} OK`):'');}
+  else w.mash='Saisis les températures réelles des paliers';
+  if(c.effPre!=null&&c.recipeEff){const dd=c.effPre-c.recipeEff;w.filt=`Rendement ${F(c.effPre,1)} % pour ${F(c.recipeEff,1)} % prévu (${dd>=0?'+':''}${F(dd,1)} pt) — 5 si ≥ −1, 4 si ≥ −3, 3 si ≥ −5, sinon 2`;}
+  else w.filt='Saisis le volume et la densité avant ébullition';
+  if(c.pPost!=null&&c.T.ogP!=null){const dd=c.pPost-c.T.ogP;w.boil=`DI ${F(c.pPost,1)} °P pour ${F(c.T.ogP,1)} °P visé (${dd>=0?'+':''}${F(dd,1)}) — 5 si écart ≤ 0,2, 4 si ≤ 0,5, 3 si ≤ 1, sinon 2`;}
+  else w.boil='Saisis la densité en fin d\'ébullition';
+  if(c.vFerm!=null&&c.targetVol){const p=c.vFerm/c.targetVol*100;const f0=(r.process&&r.process.ferm||[]).find(x=>x.a==='ens'),tf=num(b.m.tFerm);
+    w.cool=`Volume ${Math.round(c.vFerm)} L, soit ${F(p,1)} % des ${c.targetVol} L visés — 5 si ≥ 98 %, 4 si ≥ 95 %, 3 si ≥ 90 %, sinon 2`+(f0&&tf!=null&&num(f0.t)!=null?(Math.abs(tf-num(f0.t))>1?` · ensemencement ${F(tf,1)} °C pour ${f0.t} °C : −1`:` · ensemencement ${F(tf,1)} °C OK`):'');}
+  else w.cool='Saisis le volume en fermenteur';
+  STEPS.forEach(([k])=>{const n=b.notes&&b.notes[k];if(n&&n.s!=null)w[k]='Note donnée à la main ('+n.s+'/5). Calcul auto : '+w[k];});
+  return w;
+}
+/* version courte (sans le barème, gardé dans l'infobulle) */
+const whyShort=t=>String(t||'').replace(/ — [^·]*/,'').trim();
 function score(d,b,step){const n=b.notes[step];return n&&n.s!=null?n.s:autoScores(d,b)[step]??null;}
 const STEPS=[['grain','Grain'],['mash','Empâtage'],['filt','Filtration'],['boil','Ébullition'],['cool','Refroidissement']];
 
@@ -644,7 +667,7 @@ function noteBox(step){
   const d=day(),b=d.brassins[curB],n=b.notes[step],auto=autoScores(d,b)[step];
   const cur=n.s!=null?n.s:auto;
   return `<div class="note"><div><div class="stars">${[1,2,3,4,5].map(i=>`<button class="${cur!=null&&i<=cur?'on':''}" onclick="setNote('${step}','s',${i})" title="${i}/5">★</button>`).join('')}
-    <span class="auto" id="auto_${step}">${n.s!=null?'note manuelle':auto!=null?'note auto':'—'}</span></div></div>
+    <span class="auto" id="auto_${step}">${n.s!=null?'note manuelle':auto!=null?'note auto':'—'}</span></div><div class="why" id="why_${step}">${esc(autoWhy(d,b)[step]||'')}</div></div>
     <textarea class="in" placeholder="Note d'étape : ce qui s'est passé, écarts, actions…" oninput="setNote('${step}','c',this.value)">${esc(n.c)}</textarea></div>`;
 }
 function kpi(id,label){return `<div class="kpi"><div class="v" id="k_${id}">—</div><div class="k">${label}</div><div class="d" id="d_${id}"></div></div>`;}
@@ -782,6 +805,7 @@ function refreshCalc(){
   setK('effFerm',c.effFerm!=null?f1(c.effFerm)+'<small> %</small>':'—','au volume fermenteur');
   if(c.vFerm!=null&&c.targetVol){const p=c.vFerm/c.targetVol*100;setK('vol',f0(c.vFerm)+'<small> L</small>',p.toFixed(1)+' % de '+c.targetVol+' L',p>=98?'ok':p>=95?'warn':'bad');}else setK('vol','—','');
   setK('loss',c.lossL!=null?f0(c.lossL)+'<small> L</small>':'—',c.lossL!=null&&num(b.m.vPost)?(c.lossL/num(b.m.vPost)*100).toFixed(1)+' % du volume chaud':'');
+  {const W=autoWhy(d,b);STEPS.forEach(([k])=>{const e=document.getElementById('why_'+k);if(e)e.textContent=W[k]||'';});}
   STEPS.forEach(([k])=>{const a=document.getElementById('auto_'+k);if(a&&b.notes[k].s==null){const v=autoScores(d,b)[k];a.textContent=v!=null?'note auto':'—';
     const stars=a.parentNode.querySelectorAll('button');stars.forEach((s,i)=>s.classList.toggle('on',v!=null&&i<v));}});
   // bilan
@@ -794,9 +818,9 @@ function refreshCalc(){
     const K=[['Rendement',f1v(c.effPre,'%',1)],['Densité avant éb.',f1v(c.pPre,'°P',1)],['DI',f1v(c.pPost,'°P',1)],['Vol. fin d\'éb.',f1v(num(B.m.vPost),'L',0)],['Vol. fermenteur',f1v(c.vFerm,'L',0)],['Pertes',f1v(c.lossL,'L',0)],['Évaporation',f1v(c.evapPct,'%/h',1)],['pH empâtage',f1v(num(B.m.ph),'',2)]];
     return `<div style="font-size:.72rem;text-transform:uppercase;letter-spacing:.08em;color:var(--copper);font-weight:700;margin:.4rem 0">Moyenne du lot · ${d.brassins.length} brassins${glob!=null?' · note globale '+glob.toFixed(1).replace('.',',')+'/5':''}</div>
     <div style="display:flex;flex-wrap:wrap;gap:.35rem .9rem;font-size:.8rem;margin:0 0 .45rem">${K.map(([l,v])=>`<span><span style="color:var(--ink-soft)">${l}</span> <b style="font-family:var(--mono)">${v}</b></span>`).join('')}</div>
-    <div class="score-row" style="margin-bottom:.6rem">${A.map(x=>`<div class="score${x.v!=null&&x.v<=2?' low':''}" style="border-color:rgba(168,84,27,.45)"><div class="s">${x.v!=null?x.v+'<span style="font-size:.8rem;color:var(--ink-soft)">/5</span>':'—'}</div><div class="l">${x.l}</div></div>`).join('')}</div>`;})():'';
+    <div class="score-row" style="margin-bottom:.6rem">${(()=>{const W=autoWhy(d,B);W.grain='Moyenne des notes Grain des brassins';STEPS.forEach(([k])=>{W[k]=String(W[k]||'').replace(/^Note donnée à la main \(\d\/5\)\. Calcul auto : /,'');});return A.map((x,i)=>`<div class="score${x.v!=null&&x.v<=2?' low':''}" style="border-color:rgba(168,84,27,.45)" title="${esc(W[STEPS[i][0]]||'')}"><div class="s">${x.v!=null?x.v+'<span style="font-size:.8rem;color:var(--ink-soft)">/5</span>':'—'}</div><div class="l">${x.l}</div><div class="why">${esc(whyShort(W[STEPS[i][0]]))}</div></div>`).join('');})()}</div>`;})():'';
   sr.innerHTML=avgRow+d.brassins.map(bb=>`<div style="font-size:.72rem;text-transform:uppercase;letter-spacing:.08em;color:var(--ink-soft);font-weight:700;margin:.4rem 0">Brassin ${bCode(d,bb.n-1)} · ${fmtD(bb.date||d.date)}</div>
-    <div class="score-row">${STEPS.map(([k,l])=>{const s=score(d,bb,k);return `<div class="score${s!=null&&s<=2?' low':''}"><div class="s">${s!=null?s+'<span style="font-size:.8rem;color:var(--ink-soft)">/5</span>':'—'}</div><div class="l">${l}</div></div>`;}).join('')}</div>`).join('');
+    <div class="score-row">${(()=>{const W=autoWhy(d,bb);return STEPS.map(([k,l])=>{const s=score(d,bb,k);return `<div class="score${s!=null&&s<=2?' low':''}" title="${esc(W[k]||'')}"><div class="s">${s!=null?s+'<span style="font-size:.8rem;color:var(--ink-soft)">/5</span>':'—'}</div><div class="l">${l}</div><div class="why">${esc(whyShort(W[k]))}</div></div>`;}).join('');})()}</div>`).join('');
   const low=[];d.brassins.forEach(bb=>STEPS.forEach(([k,l])=>{const s=score(d,bb,k);if(s!=null&&s<=3)low.push(l+' ('+bCode(d,bb.n-1)+')');}));
   const hist=history(d);
   const cmp=document.getElementById('compare');
