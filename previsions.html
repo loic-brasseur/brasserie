@@ -188,7 +188,7 @@ function realUse() {
   (st.moves || []).forEach(m => { if (m.type !== 'usage' || (m.date || '') < f) return;
     (m.lines || []).forEach(l => { const i = it[l.id]; if (!i) return; const a = agg[i.id] = agg[i.id] || { item: i, q: 0, n: 0 }; a.q += parseFloat(l.qty) || 0; a.n++; }); });
   return Object.values(agg).map(a => { const u = String(a.item.unit || '').toLowerCase().trim(); const kg = u === 'g' ? a.q / 1000 : u === 'kg' ? a.q : null;
-    return { name: a.item.name, cat: a.item.cat, unit: a.item.unit || '', q: a.q, kg, n: a.n }; }).sort((a, b) => (b.kg || 0) - (a.kg || 0));
+    return { id: a.item.id, name: a.item.name, cat: a.item.cat, unit: a.item.unit || '', q: a.q, kg, n: a.n }; }).sort((a, b) => (b.kg || 0) - (a.kg || 0));
 }
 
 /* ---------- calcul ---------- */
@@ -202,19 +202,27 @@ function compute() {
     return { r, name: r.name, bio: recBio(r), refHl, n: ref.out[r.name] ? ref.out[r.name].n : 0, pct, pctOwn: c.pct != null && c.pct !== '', hlOwn: c.hl != null && c.hl !== '', hl, volL };
   }).sort((a, b) => b.refHl - a.refHl || b.hl - a.hl || a.name.localeCompare(b.name, 'fr'));
   const need = { malt: {}, hop: {} };
-  const add = (kind, name, bio, kgRef, kgPrev, beer) => {
-    const key = ingNorm(name) + '|' + (bio ? 'bio' : 'conv');
+  const sidKey = {};   // article du stock relié à l'ingrédient dans le Carnet → même ligne
+  const add = (kind, name, bio, kgRef, kgPrev, beer, sid) => {
+    const key = ingNorm(name) + '|' + (bio ? 'bio' : 'conv'); if (sid) sidKey[sid] = key;
     const o = need[kind][key] = need[kind][key] || { name, bio, ref: 0, prev: 0, beers: {} };
     o.ref += kgRef; o.prev += kgPrev; o.beers[beer] = (o.beers[beer] || 0) + kgPrev;
   };
   beers.forEach(b => {
     if (!b.volL) return;
     const kR = b.refHl * 100 / b.volL, kP = b.hl * 100 / b.volL;
-    (b.r.malts || []).forEach(m => { const kg = +m.kg || 0; if (kg > 0) add('malt', m.n, isBio(m.n) || b.bio, kg * kR, kg * kP, b.name); });
-    (b.r.hops || []).forEach(h => { const kg = (+h.g || 0) / 1000; if (kg > 0) add('hop', h.n, isBio(h.n) || b.bio, kg * kR, kg * kP, b.name); });
+    (b.r.malts || []).forEach(m => { const kg = +m.kg || 0; if (kg > 0) add('malt', m.n, isBio(m.n) || b.bio, kg * kR, kg * kP, b.name, m.sid); });
+    (b.r.hops || []).forEach(h => { const kg = (+h.g || 0) / 1000; if (kg > 0) add('hop', h.n, isBio(h.n) || b.bio, kg * kR, kg * kP, b.name, h.sid); });
   });
-  const list = k => Object.values(need[k]).filter(o => o.ref > 0 || o.prev > 0).sort((a, b) => b.prev - a.prev || b.ref - a.ref);
-  return { beers, malts: list('malt'), hops: list('hop'), ref, real: realUse() };
+  // stock utilisé (sorties de stock des 12 derniers mois), rattaché à chaque malt / houblon par nom et bio / conv
+  const real = realUse();
+  real.forEach(o => { if (o.kg == null) return; const kind = o.cat === 'malt' ? 'malt' : 'hop', bio = isBio(o.name), n = ingNorm(o.name);
+    let key = o.id && sidKey[o.id] && need[kind][sidKey[o.id]] ? sidKey[o.id] : Object.keys(need[kind]).find(k => k === n + '|' + (bio ? 'bio' : 'conv'));
+    if (!key) key = Object.keys(need[kind]).find(k => { const [kn, kb] = k.split('|'); return kb === (bio ? 'bio' : 'conv') && kn && n && ((' ' + n + ' ').includes(' ' + kn + ' ') || (' ' + kn + ' ').includes(' ' + n + ' ')); });
+    if (!key) { key = n + '|' + (bio ? 'bio' : 'conv'); need[kind][key] = need[kind][key] || { name: o.name, bio, ref: 0, prev: 0, beers: {} }; }
+    const g = need[kind][key]; g.used = (g.used || 0) + o.kg; (g.items = g.items || []).push(o.name); });
+  const list = k => Object.values(need[k]).filter(o => o.ref > 0 || o.prev > 0 || o.used > 0).sort((a, b) => b.prev - a.prev || b.ref - a.ref || (b.used || 0) - (a.used || 0));
+  return { beers, malts: list('malt'), hops: list('hop'), ref, real };
 }
 
 /* ---------- rendu ---------- */
@@ -247,10 +255,10 @@ function render() {
   h += `<tr class="tot"><td class="t">Total</td><td>${C.beers.reduce((a, b) => a + b.n, 0)}</td><td>${nf(totRef, 1)} HL</td><td></td><td>${nf(totPrev, 1)} HL</td><td></td><td></td></tr></table></div>
     ${orphans.length ? `<p class="warn">Sans recette dans le Carnet (non comptées) : ${orphans.map(([n, v]) => esc(n) + ' (' + nf(v, 1) + ' HL)').join(', ')}.</p>` : ''}</div>`;
   // --- besoins
-  const tbl = (L, unit, dig) => `<div class="tw"><table><tr><th class="t">Ingrédient</th><th>Référence</th><th>Prévu</th><th>Écart</th><th class="t">Principales bières</th></tr>
+  const tbl = (L, unit, dig) => `<div class="tw"><table><tr><th class="t">Ingrédient</th><th>Stock utilisé<br><small>12 derniers mois</small></th><th>Référence</th><th>Prévu</th><th>Écart</th><th class="t">Principales bières</th></tr>
     ${L.map(o => { const top = Object.entries(o.beers).sort((a, b) => b[1] - a[1]).slice(0, 3).map(([n, v]) => esc(n) + ' ' + nf(v, dig)).join(' · ');
-      return `<tr><td class="t">${esc(o.name)}<span class="${o.bio ? 'bio' : 'conv'}">${o.bio ? 'bio' : 'conv'}</span></td><td>${nf(o.ref, dig)} ${unit}</td><td><b>${nf(o.prev, dig)} ${unit}</b></td><td>${o.prev - o.ref >= 0 ? '+' : ''}${nf(o.prev - o.ref, dig)}</td><td class="t"><small>${top}</small></td></tr>`; }).join('')}
-    <tr class="tot"><td class="t">Total</td><td>${nf(sum(L, 'ref'), dig)} ${unit}</td><td>${nf(sum(L, 'prev'), dig)} ${unit}</td><td>${nf(sum(L, 'prev') - sum(L, 'ref'), dig)}</td><td></td></tr></table></div>`;
+      return `<tr><td class="t">${esc(o.name)}<span class="${o.bio ? 'bio' : 'conv'}">${o.bio ? 'bio' : 'conv'}</span></td><td${o.items ? ` title="Articles du stock : ${esc(o.items.join(', '))}"` : ''}>${o.used ? nf(o.used, dig) + ' ' + unit : '–'}</td><td>${nf(o.ref, dig)} ${unit}</td><td><b>${nf(o.prev, dig)} ${unit}</b></td><td>${o.prev - o.ref >= 0 ? '+' : ''}${nf(o.prev - o.ref, dig)}</td><td class="t"><small>${top}</small></td></tr>`; }).join('')}
+    <tr class="tot"><td class="t">Total</td><td>${nf(L.reduce((a, o) => a + (o.used || 0), 0), dig)} ${unit}</td><td>${nf(sum(L, 'ref'), dig)} ${unit}</td><td>${nf(sum(L, 'prev'), dig)} ${unit}</td><td>${nf(sum(L, 'prev') - sum(L, 'ref'), dig)}</td><td></td></tr></table></div>`;
   h += `<div class="bar-top"><div class="tabs">${[['malt', 'Malts'], ['hop', 'Houblons'], ['real', 'Consommation réelle']].map(([k, l]) => `<button data-t="${k}" class="${tab === k ? 'on' : ''}">${l}</button>`).join('')}</div>
     <div class="exports"><button id="xPdf">PDF</button><button id="xXls">Excel</button></div></div>`;
   h += `<div class="card sec" ${tab === 'malt' ? '' : 'hidden'}><h2>Besoin en malts</h2><p class="hint">Quantités des recettes × volume (référence / prévu), regroupées par malt et par bio / conv. En kg.</p>${tbl(C.malts, 'kg', 0)}</div>`;
@@ -292,9 +300,9 @@ async function exportXlsx() {
   sheet('Volumes', 'Volumes prévus par bière', [['Bière', 32], ['Bio / conv', 10], ['Brassins', 10], ['Référence (HL)', 14], ['Augmentation %', 14], ['Volume prévu (HL)', 16]],
     C.beers.filter(b => b.refHl || b.hl).map(b => [b.name, b.bio ? 'bio' : 'conv', b.n, b.refHl, b.pct / 100, b.hl]),
     ['Total', '', C.beers.reduce((a, b) => a + b.n, 0), C.beers.reduce((a, b) => a + b.refHl, 0), '', C.beers.reduce((a, b) => a + b.hl, 0)], [null, null, n0, n1, '0.0%', n1]);
-  [['Malts', C.malts, n0], ['Houblons', C.hops, n1]].forEach(([nm, L, f]) => sheet(nm, 'Besoin en ' + nm.toLowerCase() + ' (kg)', [['Ingrédient', 30], ['Bio / conv', 10], ['Référence (kg)', 15], ['Prévu (kg)', 15], ['Écart (kg)', 13], ['Principales bières', 60]],
-    L.map(o => [o.name, o.bio ? 'bio' : 'conv', o.ref, o.prev, o.prev - o.ref, Object.entries(o.beers).sort((a, b) => b[1] - a[1]).map(([n, v]) => n + ' ' + Math.round(v * 10) / 10).join(' · ')]),
-    ['Total', '', L.reduce((a, o) => a + o.ref, 0), L.reduce((a, o) => a + o.prev, 0), L.reduce((a, o) => a + o.prev - o.ref, 0), ''], [null, null, f, f, f, null]));
+  [['Malts', C.malts, n0], ['Houblons', C.hops, n1]].forEach(([nm, L, f]) => sheet(nm, 'Besoin en ' + nm.toLowerCase() + ' (kg)', [['Ingrédient', 30], ['Bio / conv', 10], ['Stock utilisé 12 mois (kg)', 16], ['Référence (kg)', 15], ['Prévu (kg)', 15], ['Écart (kg)', 13], ['Principales bières', 60]],
+    L.map(o => [o.name, o.bio ? 'bio' : 'conv', o.used || 0, o.ref, o.prev, o.prev - o.ref, Object.entries(o.beers).sort((a, b) => b[1] - a[1]).map(([n, v]) => n + ' ' + Math.round(v * 10) / 10).join(' · ')]),
+    ['Total', '', L.reduce((a, o) => a + (o.used || 0), 0), L.reduce((a, o) => a + o.ref, 0), L.reduce((a, o) => a + o.prev, 0), L.reduce((a, o) => a + o.prev - o.ref, 0), ''], [null, null, f, f, f, f, null]));
   sheet('Conso réelle', 'Consommation réelle — 12 derniers mois (sorties de stock)', [['Article', 34], ['Type', 10], ['Sorties', 10], ['Quantité', 14], ['Unité', 8]],
     C.real.map(o => [o.name, o.cat === 'malt' ? 'Malt' : 'Houblon', o.n, o.kg != null ? o.kg : o.q, o.kg != null ? 'kg' : o.unit]), null, [null, null, n0, n1, null]);
   const buf = await wb.xlsx.writeBuffer(), a = document.createElement('a');
