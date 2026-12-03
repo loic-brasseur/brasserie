@@ -1,0 +1,311 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="UTF-8">
+<script src="sync.js"></script>
+<script src="theme.js"></script>
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Prévisions matières">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<link rel="apple-touch-icon" href="apple-touch-icon-180.png">
+<link rel="icon" type="image/png" href="favicon.png">
+<title>Prévisions malts &amp; houblons</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Fraunces:ital,opsz,wght@0,9..144,400;0,9..144,500;0,9..144,600;0,9..144,700;1,9..144,400&family=Manrope:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/exceljs/4.4.0/exceljs.min.js"></script>
+<style>
+  :root{
+    --bg:#FBF5EC;--bg2:#F4ECDC;--card:#FFFDF7;--ink:#1A1612;--ink-soft:#7A6F5C;
+    --amber:#B8842F;--copper:#A8541B;--gold:#CF982B;--green:#4F6B2F;
+    --prev:#F6E3D3;--sub:#EFE6D4;
+    --line:rgba(26,22,18,.12);--line-strong:rgba(26,22,18,.24);
+    --shadow:0 1px 2px rgba(26,22,18,.05),0 8px 24px rgba(26,22,18,.09);
+    --serif:'Fraunces',Georgia,serif;--sans:'Manrope',system-ui,sans-serif;
+  }
+  *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+  html,body{margin:0;padding:0}
+  body{font-family:var(--sans);color:var(--ink);line-height:1.45;min-height:100vh;
+    background:radial-gradient(ellipse at top,#FBF5EC 0%,#F4ECDC 100%);background-attachment:fixed;
+    -webkit-font-smoothing:antialiased;
+    padding:max(1.4rem,env(safe-area-inset-top)) max(1rem,env(safe-area-inset-right)) max(3rem,env(safe-area-inset-bottom)) max(1rem,env(safe-area-inset-left));}
+  .wrap{max-width:1040px;margin:0 auto}
+  .back{display:inline-block;font-size:.85rem;font-weight:700;color:var(--copper);text-decoration:none;margin-bottom:1rem}
+  header{margin-bottom:1.4rem}
+  h1{font-family:var(--serif);font-weight:500;font-size:clamp(1.9rem,6vw,2.6rem);letter-spacing:-.02em;line-height:1;margin:0}
+  .sub{font-family:var(--serif);font-style:italic;font-size:1rem;color:var(--ink-soft);margin-top:.5rem}
+  h2{font-family:var(--serif);font-weight:600;font-size:1.3rem;margin:0 0 .2rem}
+  .hint{font-size:.82rem;color:var(--ink-soft);margin:0 0 .8rem}
+  .card{background:var(--card);border:1px solid var(--line);border-radius:16px;box-shadow:var(--shadow);padding:1.1rem 1.2rem;margin-bottom:1.2rem}
+  .kpis{display:grid;gap:.8rem;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));margin-bottom:1.2rem}
+  .kpi{background:var(--card);border:1px solid var(--line);border-radius:14px;box-shadow:var(--shadow);padding:.9rem 1rem}
+  .kpi .l{font-size:.75rem;font-weight:700;letter-spacing:.05em;text-transform:uppercase;color:var(--ink-soft)}
+  .kpi .v{font-family:var(--serif);font-size:1.7rem;font-weight:600;line-height:1.15;margin-top:.2rem;font-variant-numeric:tabular-nums}
+  .kpi .v small{font-family:var(--sans);font-size:.8rem;font-weight:600;color:var(--ink-soft)}
+  .kpi .s{font-size:.78rem;color:var(--ink-soft);margin-top:.15rem}
+  .kpi.accent{background:var(--ink);color:#FBF5EC;border-color:var(--ink)}
+  .kpi.accent .l,.kpi.accent .s,.kpi.accent .v small,.kpi.accent .lt{color:#D8CBB4}
+  .kpi input{width:4.2rem;font:inherit;font-weight:700;padding:.1rem .3rem;border:1px solid var(--line-strong);border-radius:6px;background:#FFFDF7;color:var(--ink)}
+  .tabs{display:flex;gap:.4rem;flex-wrap:wrap;margin-bottom:1rem}
+  .tabs button{font:inherit;font-size:.88rem;font-weight:700;padding:.5rem .95rem;border-radius:999px;border:1px solid var(--line-strong);background:var(--card);color:var(--ink);cursor:pointer}
+  .tabs button.on{background:var(--copper);border-color:var(--copper);color:#fff}
+  .tw{overflow-x:auto;-webkit-overflow-scrolling:touch;margin:0 -.2rem}
+  table{border-collapse:collapse;width:100%;font-size:.88rem;font-variant-numeric:tabular-nums}
+  th,td{padding:.45rem .6rem;border-bottom:1px solid var(--line);text-align:right;white-space:nowrap}
+  th{font-size:.72rem;letter-spacing:.05em;text-transform:uppercase;color:var(--ink-soft);font-weight:700;border-bottom:1px solid var(--line-strong);background:var(--card);position:sticky;top:0}
+  td.t,th.t{text-align:left}
+  td.t .code{font-size:.72rem;color:var(--ink-soft);margin-left:.35rem}
+  tr.prev td{background:var(--prev);font-style:italic}
+  tr.subt td{background:var(--sub);font-weight:700}
+  tr.tot td{background:var(--gold);color:var(--ink);font-weight:800}
+  tr.month td{font-family:var(--serif);font-weight:600;font-size:1rem;text-align:left;padding-top:.9rem;border-bottom:1px solid var(--line-strong)}
+  .hl{display:block;line-height:1.15}
+  .lt{display:block;font-size:.7rem;color:var(--ink-soft);font-weight:500;line-height:1.1}
+  .kpi .lt{font-size:.8rem;margin-top:.1rem}
+  tr.tot .lt{color:var(--ink)}
+  .chip{display:inline-block;font-size:.7rem;font-weight:700;padding:.1rem .45rem;border-radius:999px;font-style:normal}
+  .chip.r{background:#E3EAD6;color:var(--green)}
+  .chip.p{background:#F1D3BE;color:var(--copper)}
+  .bar{height:6px;border-radius:3px;background:var(--copper);display:inline-block;vertical-align:middle;margin-right:.4rem}
+  .empty{text-align:center;padding:2.4rem 1rem}
+  .empty p{color:var(--ink-soft);max-width:30rem;margin:.6rem auto 1.2rem}
+  .btn{display:inline-block;font:inherit;font-weight:700;font-size:.9rem;padding:.6rem 1.1rem;border-radius:10px;background:var(--copper);color:#fff;text-decoration:none}
+  .bar-top{display:flex;justify-content:space-between;align-items:center;gap:.6rem;flex-wrap:wrap;margin-bottom:1rem}
+  .tabs{margin-bottom:0}
+  .exports{display:flex;gap:.4rem}
+  .exports button{font:inherit;font-size:.85rem;font-weight:700;padding:.5rem .85rem;border-radius:10px;border:1px solid var(--line-strong);background:var(--card);color:var(--ink);cursor:pointer}
+  .exports button:hover{border-color:var(--copper);color:var(--copper)}
+  .sec[hidden]{display:none}
+  .print-only{display:none}
+  @media print{
+    @page{size:A4 portrait;margin:12mm}
+    body{background:#fff;padding:0;font-size:10pt}
+    .back,.bar-top,footer,.kpi input{display:none!important}
+    .print-only{display:inline}
+    .sec,.sec[hidden]{display:block!important}
+    .sec.sec-mois{display:none!important}
+    .sec{break-inside:avoid;page-break-inside:avoid}
+    .card,.kpi{box-shadow:none}
+    .kpis{grid-template-columns:repeat(8,1fr);gap:.4rem}
+    .kpi{padding:.5rem .6rem}.kpi .v{font-size:1.15rem}
+    .kpi.accent{background:#fff;color:var(--ink);border:2px solid var(--ink)}
+    .kpi.accent .l,.kpi.accent .s,.kpi.accent .v small,.kpi.accent .lt{color:var(--ink-soft)}
+    .tw{overflow:visible}
+    th{position:static}
+    tr{break-inside:avoid}
+    th,td{padding:.25rem .4rem;font-size:8.5pt}
+    *{-webkit-print-color-adjust:exact;print-color-adjust:exact}
+    /* Compactage pour tenir sur une seule page A4 */
+    @page{margin:9mm 10mm}
+    header{margin-bottom:.5rem}
+    h1{font-size:20pt}
+    .sub{font-size:8.5pt;margin-top:.2rem}
+    .kpis{margin-bottom:.5rem}
+    .kpi{padding:.35rem .5rem;border-radius:10px}
+    .kpi .l{font-size:6.5pt}.kpi .v{font-size:12pt;margin-top:.05rem}
+    .kpi .s,.kpi .lt{font-size:7pt}
+    .card{padding:.5rem .7rem;margin-bottom:.5rem;border-radius:10px}
+    h2{font-size:11.5pt}
+    .hint{font-size:7.5pt;margin-bottom:.3rem}
+    th{font-size:6.5pt}
+    th,td{padding:.12rem .35rem;font-size:8pt}
+    .lt{font-size:6.5pt}
+    .chip{font-size:6.5pt}
+  }
+  footer{text-align:center;margin-top:2rem;color:var(--ink-soft);font-size:.8rem}
+  @media (max-width:560px){ th,td{padding:.4rem .45rem} .kpi .v{font-size:1.45rem} }
+  .in{font:inherit;font-size:.88rem;width:5.2rem;padding:.3rem .45rem;border:1px solid var(--line-strong);border-radius:8px;background:#FFFDF7;color:var(--ink);text-align:right}
+  .in:focus{outline:none;border-color:var(--copper)}
+  .muted td{color:var(--ink-soft)}
+  .bio{display:inline-block;font-size:.68rem;font-weight:700;padding:.05rem .4rem;border-radius:999px;background:#E3EAD6;color:var(--green);margin-left:.35rem}
+  .conv{display:inline-block;font-size:.68rem;font-weight:700;padding:.05rem .4rem;border-radius:999px;background:var(--sub);color:var(--ink-soft);margin-left:.35rem}
+  .ctrl{display:flex;gap:1rem;flex-wrap:wrap;align-items:center;margin:.2rem 0 .9rem;font-size:.88rem}
+  .ctrl label{display:flex;gap:.45rem;align-items:center;font-weight:600}
+  .seg{display:inline-flex;border:1px solid var(--line-strong);border-radius:999px;overflow:hidden}
+  .seg button{font:inherit;font-size:.82rem;font-weight:700;padding:.35rem .8rem;border:0;background:var(--card);color:var(--ink);cursor:pointer}
+  .seg button.on{background:var(--copper);color:#fff}
+  .warn{font-size:.8rem;color:var(--copper);margin:.5rem 0 0}
+  td small{color:var(--ink-soft);font-size:.72rem}
+  @media print{ .in{border:0;background:none;width:auto} .ctrl .seg,.no-print{display:none!important} }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <a class="back" href="index.html">← Outils de la brasserie</a>
+  <header>
+    <h1>Malts &amp; houblons</h1>
+    <div class="sub" id="meta">Utilisation et prévisionnel pour préparer les contrats</div>
+  </header>
+  <div id="app"></div>
+  <footer>Quantités par bière = recettes du Carnet de brassage × volume brassé. Volumes de référence : Planning de brassage. Consommation réelle : sorties de l'app Stock.</footer>
+</div>
+<script>
+const SNAP_KEY = 'brasserie_brassins_v1', REC_KEY = 'brasserie_recettes_v1', STOCK_KEY = 'brasserie_stock_v2', CFG_KEY = 'brasserie_previsions_v1';
+const ld = (k, d) => { try { const v = JSON.parse(localStorage.getItem(k)); return v == null ? d : v; } catch (e) { return d; } };
+const esc = s => String(s == null ? '' : s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+const nf = (n, d = 0) => new Intl.NumberFormat('fr-FR', { minimumFractionDigits: d, maximumFractionDigits: d }).format(n || 0);
+const numFr = v => { const x = parseFloat(String(v == null ? '' : v).replace(/\s/g, '').replace(',', '.')); return isNaN(x) ? null : x; };
+const norm = n => String(n || '').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/[^a-z0-9]+/g, ' ').replace(/\s+/g, ' ').trim();
+const beerNorm = n => norm(n).replace(/\b(biere|bio)\b/g, ' ').replace(/\s+/g, ' ').trim();
+const ingNorm = n => norm(n).replace(/\b(bio|organic|conv|conventionnel|malt|houblon|pellets?|t90)\b/g, ' ').replace(/\s+/g, ' ').trim();
+const isBio = n => /\b(bio|organic)\b/.test(norm(n));
+const recBio = r => r.bio != null ? !!r.bio : /valmy|orgemont/i.test(r.name || '');
+
+let cfg = Object.assign({ base: 'all', pct: 0, beers: {} }, ld(CFG_KEY, {}));
+const saveCfg = () => { try { localStorage.setItem(CFG_KEY, JSON.stringify(cfg)); } catch (e) {} };
+
+/* ---------- données ---------- */
+function recipes() { return ld(REC_KEY, []).filter(r => r && r.name && r.mode !== 'soft' && (r.malts || []).length); }
+function matchRecipe(name, R) {
+  const n = beerNorm(name); if (!n) return null;
+  let hit = R.find(r => beerNorm(r.name) === n);
+  if (!hit) { const c = R.filter(r => { const m = beerNorm(r.name); return (m + ' ').startsWith(n + ' ') || (n + ' ').startsWith(m + ' '); });
+    hit = c.sort((a, b) => Math.abs(beerNorm(a.name).length - n.length) - Math.abs(beerNorm(b.name).length - n.length))[0]; }
+  return hit || null;
+}
+/* volumes brassés de l'année (Planning de brassage), par recette */
+function refVolumes(R) {
+  const snap = ld(SNAP_KEY, null), today = new Date(); today.setHours(0, 0, 0, 0);
+  const out = {}, orphans = {};
+  if (!snap || !Array.isArray(snap.brews)) return { out, orphans, year: null };
+  snap.brews.forEach(b => {
+    const hl = +b.brutHl || +b.finiHl || 0; if (!hl) return;
+    const done = new Date(b.date + 'T00:00:00') < today;
+    if (cfg.base === 'done' && !done) return;
+    const r = matchRecipe(b.beer, R);
+    if (!r) { orphans[b.beer] = (orphans[b.beer] || 0) + hl; return; }
+    const o = out[r.name] = out[r.name] || { hl: 0, n: 0, done: 0 }; o.hl += hl; o.n++; if (done) o.done += hl;
+  });
+  return { out, orphans, year: snap.year };
+}
+/* consommation réelle : sorties de stock des 12 derniers mois (malts et houblons) */
+function realUse() {
+  const st = ld(STOCK_KEY, null); if (!st || !Array.isArray(st.items)) return [];
+  const from = new Date(); from.setFullYear(from.getFullYear() - 1); const f = from.toISOString().slice(0, 10);
+  const it = {}; st.items.forEach(i => { if (i.cat === 'malt' || i.cat === 'houblon') it[i.id] = i; });
+  const agg = {};
+  (st.moves || []).forEach(m => { if (m.type !== 'usage' || (m.date || '') < f) return;
+    (m.lines || []).forEach(l => { const i = it[l.id]; if (!i) return; const a = agg[i.id] = agg[i.id] || { item: i, q: 0, n: 0 }; a.q += parseFloat(l.qty) || 0; a.n++; }); });
+  return Object.values(agg).map(a => { const u = String(a.item.unit || '').toLowerCase().trim(); const kg = u === 'g' ? a.q / 1000 : u === 'kg' ? a.q : null;
+    return { name: a.item.name, cat: a.item.cat, unit: a.item.unit || '', q: a.q, kg, n: a.n }; }).sort((a, b) => (b.kg || 0) - (a.kg || 0));
+}
+
+/* ---------- calcul ---------- */
+function compute() {
+  const R = recipes(), ref = refVolumes(R);
+  const beers = R.map(r => {
+    const c = cfg.beers[r.name] || {}, refHl = ref.out[r.name] ? ref.out[r.name].hl : 0;
+    const pct = c.pct != null && c.pct !== '' ? +c.pct : +cfg.pct || 0;
+    const hl = c.hl != null && c.hl !== '' ? +c.hl : refHl * (1 + pct / 100);
+    const volL = parseFloat(r.vol) || 0;
+    return { r, name: r.name, bio: recBio(r), refHl, n: ref.out[r.name] ? ref.out[r.name].n : 0, pct, pctOwn: c.pct != null && c.pct !== '', hlOwn: c.hl != null && c.hl !== '', hl, volL };
+  }).sort((a, b) => b.refHl - a.refHl || b.hl - a.hl || a.name.localeCompare(b.name, 'fr'));
+  const need = { malt: {}, hop: {} };
+  const add = (kind, name, bio, kgRef, kgPrev, beer) => {
+    const key = ingNorm(name) + '|' + (bio ? 'bio' : 'conv');
+    const o = need[kind][key] = need[kind][key] || { name, bio, ref: 0, prev: 0, beers: {} };
+    o.ref += kgRef; o.prev += kgPrev; o.beers[beer] = (o.beers[beer] || 0) + kgPrev;
+  };
+  beers.forEach(b => {
+    if (!b.volL) return;
+    const kR = b.refHl * 100 / b.volL, kP = b.hl * 100 / b.volL;
+    (b.r.malts || []).forEach(m => { const kg = +m.kg || 0; if (kg > 0) add('malt', m.n, isBio(m.n) || b.bio, kg * kR, kg * kP, b.name); });
+    (b.r.hops || []).forEach(h => { const kg = (+h.g || 0) / 1000; if (kg > 0) add('hop', h.n, isBio(h.n) || b.bio, kg * kR, kg * kP, b.name); });
+  });
+  const list = k => Object.values(need[k]).filter(o => o.ref > 0 || o.prev > 0).sort((a, b) => b.prev - a.prev || b.ref - a.ref);
+  return { beers, malts: list('malt'), hops: list('hop'), ref, real: realUse() };
+}
+
+/* ---------- rendu ---------- */
+let LAST = null, tab = 'malt';
+function render() {
+  const C = LAST = compute(), app = document.getElementById('app');
+  const totRef = C.beers.reduce((a, b) => a + b.refHl, 0), totPrev = C.beers.reduce((a, b) => a + b.hl, 0);
+  const sum = (L, k) => L.reduce((a, o) => a + o[k], 0);
+  const mR = sum(C.malts, 'ref'), mP = sum(C.malts, 'prev'), hR = sum(C.hops, 'ref'), hP = sum(C.hops, 'prev');
+  const orphans = Object.entries(C.ref.orphans);
+  let h = `<div class="kpis">
+    <div class="kpi"><div class="l">Volume de référence</div><div class="v">${nf(totRef, 1)} <small>HL</small></div><div class="s">${cfg.base === 'done' ? 'brassins réalisés' : 'réalisé + prévisionnel'} ${C.ref.year || ''}</div></div>
+    <div class="kpi"><div class="l">Volume prévu</div><div class="v">${nf(totPrev, 1)} <small>HL</small></div><div class="s">${totRef ? (totPrev >= totRef ? '+' : '') + nf((totPrev / totRef - 1) * 100, 1) + ' % vs référence' : '—'}</div></div>
+    <div class="kpi"><div class="l">Malts prévus</div><div class="v">${nf(mP / 1000, 2)} <small>t</small></div><div class="s">référence ${nf(mR / 1000, 2)} t</div></div>
+    <div class="kpi accent"><div class="l">Houblons prévus</div><div class="v">${nf(hP, 1)} <small>kg</small></div><div class="s">référence ${nf(hR, 1)} kg</div></div>
+  </div>`;
+  // --- prévision par bière
+  h += `<div class="card"><h2>Volumes prévus par bière</h2><p class="hint">Volume de référence = Planning de brassage de l'année. Mets un % d'augmentation (global ou par bière) ou directement un volume prévu en HL : le volume saisi est prioritaire.</p>
+    <div class="ctrl"><span class="seg no-print"><button data-base="all" class="${cfg.base !== 'done' ? 'on' : ''}">Réalisé + prévisionnel</button><button data-base="done" class="${cfg.base === 'done' ? 'on' : ''}">Réalisé seul</button></span>
+      <label>Augmentation globale <input class="in" id="gpct" inputmode="decimal" value="${esc(cfg.pct || '')}" placeholder="0"> %</label>
+      <button class="exports no-print" id="reset" style="font:inherit;font-size:.82rem;font-weight:700;padding:.35rem .8rem;border-radius:10px;border:1px solid var(--line-strong);background:var(--card);cursor:pointer">Effacer les saisies</button></div>
+    <div class="tw"><table><tr><th class="t">Bière</th><th>Brassins</th><th>Référence</th><th>Augm. %</th><th>Volume prévu</th><th>Malts / brassin</th><th>Houblons / brassin</th></tr>`;
+  C.beers.forEach((b, i) => {
+    const mk = (b.r.malts || []).reduce((a, m) => a + (+m.kg || 0), 0), hk = (b.r.hops || []).reduce((a, x) => a + (+x.g || 0), 0) / 1000;
+    h += `<tr class="${b.refHl || b.hl ? '' : 'muted'}"><td class="t">${esc(b.name)}<span class="${b.bio ? 'bio' : 'conv'}">${b.bio ? 'bio' : 'conv'}</span></td><td>${b.n || '–'}</td><td>${b.refHl ? nf(b.refHl, 1) + ' HL' : '–'}</td>
+      <td><input class="in" data-i="${i}" data-k="pct" inputmode="decimal" value="${b.pctOwn ? esc(cfg.beers[b.name].pct) : ''}" placeholder="${nf(+cfg.pct || 0, 0)}"></td>
+      <td><input class="in" data-i="${i}" data-k="hl" inputmode="decimal" value="${b.hlOwn ? esc(cfg.beers[b.name].hl) : ''}" placeholder="${nf(b.hl, 1)}"> HL</td>
+      <td>${nf(mk, 0)} kg<br><small>pour ${nf(b.volL, 0)} L</small></td><td>${nf(hk, 1)} kg</td></tr>`;
+  });
+  h += `<tr class="tot"><td class="t">Total</td><td>${C.beers.reduce((a, b) => a + b.n, 0)}</td><td>${nf(totRef, 1)} HL</td><td></td><td>${nf(totPrev, 1)} HL</td><td></td><td></td></tr></table></div>
+    ${orphans.length ? `<p class="warn">Sans recette dans le Carnet (non comptées) : ${orphans.map(([n, v]) => esc(n) + ' (' + nf(v, 1) + ' HL)').join(', ')}.</p>` : ''}</div>`;
+  // --- besoins
+  const tbl = (L, unit, dig) => `<div class="tw"><table><tr><th class="t">Ingrédient</th><th>Référence</th><th>Prévu</th><th>Écart</th><th class="t">Principales bières</th></tr>
+    ${L.map(o => { const top = Object.entries(o.beers).sort((a, b) => b[1] - a[1]).slice(0, 3).map(([n, v]) => esc(n) + ' ' + nf(v, dig)).join(' · ');
+      return `<tr><td class="t">${esc(o.name)}<span class="${o.bio ? 'bio' : 'conv'}">${o.bio ? 'bio' : 'conv'}</span></td><td>${nf(o.ref, dig)} ${unit}</td><td><b>${nf(o.prev, dig)} ${unit}</b></td><td>${o.prev - o.ref >= 0 ? '+' : ''}${nf(o.prev - o.ref, dig)}</td><td class="t"><small>${top}</small></td></tr>`; }).join('')}
+    <tr class="tot"><td class="t">Total</td><td>${nf(sum(L, 'ref'), dig)} ${unit}</td><td>${nf(sum(L, 'prev'), dig)} ${unit}</td><td>${nf(sum(L, 'prev') - sum(L, 'ref'), dig)}</td><td></td></tr></table></div>`;
+  h += `<div class="bar-top"><div class="tabs">${[['malt', 'Malts'], ['hop', 'Houblons'], ['real', 'Consommation réelle']].map(([k, l]) => `<button data-t="${k}" class="${tab === k ? 'on' : ''}">${l}</button>`).join('')}</div>
+    <div class="exports"><button id="xPdf">PDF</button><button id="xXls">Excel</button></div></div>`;
+  h += `<div class="card sec" ${tab === 'malt' ? '' : 'hidden'}><h2>Besoin en malts</h2><p class="hint">Quantités des recettes × volume (référence / prévu), regroupées par malt et par bio / conv. En kg.</p>${tbl(C.malts, 'kg', 0)}</div>`;
+  h += `<div class="card sec" ${tab === 'hop' ? '' : 'hidden'}><h2>Besoin en houblons</h2><p class="hint">Quantités des recettes × volume (référence / prévu), regroupées par variété et par bio / conv. En kg.</p>${tbl(C.hops, 'kg', 1)}</div>`;
+  h += `<div class="card sec" ${tab === 'real' ? '' : 'hidden'}><h2>Consommation réelle — 12 derniers mois</h2><p class="hint">Sorties enregistrées dans l'app Stock (Brew Log, sorties manuelles), malts et houblons. À comparer à la référence calculée.</p>
+    <div class="tw"><table><tr><th class="t">Article</th><th class="t">Type</th><th>Sorties</th><th>Quantité</th></tr>
+    ${C.real.map(o => `<tr><td class="t">${esc(o.name)}</td><td class="t">${o.cat === 'malt' ? 'Malt' : 'Houblon'}</td><td>${o.n}</td><td><b>${o.kg != null ? nf(o.kg, o.cat === 'malt' ? 0 : 1) + ' kg' : nf(o.q, 1) + ' ' + esc(o.unit)}</b></td></tr>`).join('') || '<tr><td class="t" colspan="4">Aucune sortie enregistrée.</td></tr>'}
+    </table></div></div>`;
+  app.innerHTML = h;
+  // événements
+  app.querySelectorAll('[data-base]').forEach(b => b.onclick = () => { cfg.base = b.dataset.base; saveCfg(); render(); });
+  app.querySelectorAll('.tabs button').forEach(b => b.onclick = () => { tab = b.dataset.t; render(); });
+  const g = document.getElementById('gpct'); g.onchange = () => { const v = numFr(g.value); cfg.pct = v == null ? 0 : v; saveCfg(); render(); };
+  app.querySelectorAll('input[data-i]').forEach(inp => inp.onchange = () => {
+    const b = C.beers[+inp.dataset.i], v = numFr(inp.value), o = cfg.beers[b.name] = cfg.beers[b.name] || {};
+    if (v == null) delete o[inp.dataset.k]; else o[inp.dataset.k] = v;
+    if (!Object.keys(o).length) delete cfg.beers[b.name]; saveCfg(); render(); });
+  document.getElementById('reset').onclick = () => { if (confirm('Effacer les % et volumes saisis ?')) { cfg.pct = 0; cfg.beers = {}; saveCfg(); render(); } };
+  document.getElementById('xPdf').onclick = () => window.print();
+  document.getElementById('xXls').onclick = exportXlsx;
+}
+
+/* ---------- export Excel ---------- */
+async function exportXlsx() {
+  if (typeof ExcelJS === 'undefined') { alert('Export Excel indisponible : connexion internet requise pour charger la librairie.'); return; }
+  const C = LAST, wb = new ExcelJS.Workbook();
+  const HDR = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FF1A1612' } }, TOT = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFCF982B' } };
+  const B = { style: 'thin', color: { argb: 'FFC9BFAE' } }, BORD = { top: B, bottom: B, left: B, right: B };
+  const font = (o = {}) => ({ name: 'Arial', size: 10, ...o });
+  function sheet(name, title, cols, rows, totRow, fmts) {
+    const ws = wb.addWorksheet(name, { views: [{ state: 'frozen', ySplit: 3 }] }); ws.columns = cols.map(c => ({ width: c[1] }));
+    ws.getCell('A1').value = title; ws.getCell('A1').font = font({ size: 14, bold: true });
+    const hr = ws.getRow(3); cols.forEach((c, i) => { const x = hr.getCell(i + 1); x.value = c[0]; x.font = font({ bold: true, color: { argb: 'FFFFFFFF' } }); x.fill = HDR; x.border = BORD; x.alignment = { horizontal: 'center', wrapText: true }; });
+    rows.concat(totRow ? [totRow] : []).forEach((v, k) => { const r = ws.addRow(v); const isT = totRow && k === rows.length;
+      r.eachCell({ includeEmpty: true }, (c, i) => { c.font = font({ bold: isT }); c.border = BORD; if (isT) c.fill = TOT; if (fmts[i - 1]) c.numFmt = fmts[i - 1]; }); });
+    return ws;
+  }
+  const n1 = '#,##0.0', n0 = '#,##0';
+  sheet('Volumes', 'Volumes prévus par bière', [['Bière', 32], ['Bio / conv', 10], ['Brassins', 10], ['Référence (HL)', 14], ['Augmentation %', 14], ['Volume prévu (HL)', 16]],
+    C.beers.filter(b => b.refHl || b.hl).map(b => [b.name, b.bio ? 'bio' : 'conv', b.n, b.refHl, b.pct / 100, b.hl]),
+    ['Total', '', C.beers.reduce((a, b) => a + b.n, 0), C.beers.reduce((a, b) => a + b.refHl, 0), '', C.beers.reduce((a, b) => a + b.hl, 0)], [null, null, n0, n1, '0.0%', n1]);
+  [['Malts', C.malts, n0], ['Houblons', C.hops, n1]].forEach(([nm, L, f]) => sheet(nm, 'Besoin en ' + nm.toLowerCase() + ' (kg)', [['Ingrédient', 30], ['Bio / conv', 10], ['Référence (kg)', 15], ['Prévu (kg)', 15], ['Écart (kg)', 13], ['Principales bières', 60]],
+    L.map(o => [o.name, o.bio ? 'bio' : 'conv', o.ref, o.prev, o.prev - o.ref, Object.entries(o.beers).sort((a, b) => b[1] - a[1]).map(([n, v]) => n + ' ' + Math.round(v * 10) / 10).join(' · ')]),
+    ['Total', '', L.reduce((a, o) => a + o.ref, 0), L.reduce((a, o) => a + o.prev, 0), L.reduce((a, o) => a + o.prev - o.ref, 0), ''], [null, null, f, f, f, null]));
+  sheet('Conso réelle', 'Consommation réelle — 12 derniers mois (sorties de stock)', [['Article', 34], ['Type', 10], ['Sorties', 10], ['Quantité', 14], ['Unité', 8]],
+    C.real.map(o => [o.name, o.cat === 'malt' ? 'Malt' : 'Houblon', o.n, o.kg != null ? o.kg : o.q, o.kg != null ? 'kg' : o.unit]), null, [null, null, n0, n1, null]);
+  const buf = await wb.xlsx.writeBuffer(), a = document.createElement('a');
+  a.href = URL.createObjectURL(new Blob([buf], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' }));
+  a.download = 'Previsions_malts_houblons_' + new Date().toISOString().slice(0, 10) + '.xlsx'; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 2000);
+}
+
+render();
+window.addEventListener('storage', e => { if ([SNAP_KEY, REC_KEY, STOCK_KEY, CFG_KEY].includes(e.key)) { cfg = Object.assign({ base: 'all', pct: 0, beers: {} }, ld(CFG_KEY, {})); render(); } });
+window.addEventListener('brasserie-sync', () => { cfg = Object.assign({ base: 'all', pct: 0, beers: {} }, ld(CFG_KEY, {})); render(); });
+document.addEventListener('visibilitychange', () => { if (!document.hidden && !document.activeElement.matches('input')) render(); });
+</script>
+</body>
+</html>
